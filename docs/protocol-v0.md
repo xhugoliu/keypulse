@@ -171,6 +171,7 @@ Device hello 不需要携带完整的人类可读名称。接收端通过 `profi
 - 使用 QMK Raw HID 接口，通常通过 VID、PID、usage page 和 usage ID 过滤。
 - 某些主机 API 可能带一个前置 report ID 字节，接收端必须容忍。
 - miniX 现有 Vial build 中，`VIA_ENABLE` 会间接打开 `RAW_ENABLE`。KeyPulse adapter 应显式声明自己的依赖，避免依赖 Vial/VIA 的副作用。
+- miniX 实机显示 103c/072c 控制器可能共享 VID/PID 和 serial，只能通过 product name、固件 hello 与实际事件流区分。v0 `device_hello` 应明确携带 controller role/source side，接收端不能只靠 VID/PID 自动假设 row/col 语义或固件能力一致。
 
 ### `zmk-usb-serial-frame32`
 

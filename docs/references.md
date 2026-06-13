@@ -24,6 +24,7 @@ KeyPulse 应复用这些经验，但不复用旧报文格式。
 - 同一 Raw HID interface 会被 Vial 或 WebHID 页面占用，实验应用已经把 open 失败显示为 `Raw HID busy`。
 - `Sources/MinixInsightCore/SQLiteDatabase.swift` 当前存储字段为 `host_time_iso`、`host_time_ns`、`qmk_time_ms`、`seq`、`row`、`col`、`pressed`、`layer`、`keycode`。
 - `Sources/MinixInsightCore/TelemetrySummary.swift` 通过同一 row/col 的 down/up 事件配对计算按住时长，使用 QMK 毫秒计时，并丢弃超过 12 小时的单次长按来规避设备重启或计时异常。
+- `minix-insight` 的匹配逻辑没有区分 miniX 当前 USB 接入控制器。2026-06-13 实机复测发现 `X.Tips mini.X-103 Keyboard` 与 `X.Tips mini.X-c Keyboard` 共享 VID/PID 和 serial；前者已验证能发旧 `KS` 事件，后者 Raw HID 可打开但 60 秒内没有收到旧 `KS` 事件。结合 `QMK-Keyboard` 现状，当前按 `103c` 已刷 key-stats、`072c`/左主控尚未刷入同等 hook 处理。
 
 ### `QMK-Keyboard`
 
@@ -42,6 +43,8 @@ GitHub: https://github.com/xhugoliu/QMK-Keyboard
 - 现有报文是旧 `KS` 格式：magic、version、type、row、col、pressed、active layer、`timer_read32()`、keycode、sequence。它没有 `device_hello`、capabilities、profile hash、position、source side 或 layer bitmap。
 - `minix/keymaps/vial/rules.mk` 只显式设置 `VIA_ENABLE = yes`、`VIAL_ENABLE = yes`、`VIAL_INSECURE = yes`。在本地 `vial-qmk/builddefs/common_features.mk` 中，`VIA_ENABLE` 会把 `RAW_ENABLE` 置为 yes；KeyPulse 适配器不应把这个间接关系当作唯一前提。
 - miniX `072c` 和 `103c` 的 `keyboard.json` 都定义同一套 6 rows x 5 columns 分体矩阵、VID/PID `0x5262:0x4e4b` 和 `dynamic_keymap.layer_count = 9`。
+- `scripts/build_minix_103c.sh` 是当前唯一的 key-stats 构建 helper，明确只编译 `xtips/minix/103c:vial` 并输出 `dist/xtips_minix_103c_vial.bin`；没有对应的 `072c` 构建 helper。
+- `103c/config.h` 使用 `SPLIT_HAND_PIN B7` 并关闭 `SPLIT_USB_DETECT`。这意味着 KeyPulse 不能假设“插哪块控制器，哪块控制器就具备同等事件上报能力”；固件侧应显式上报 controller role/source side。
 
 ### `zmk-config-pskeeb5`
 

@@ -275,6 +275,84 @@ impl UsbDevice {
             || haystack.contains("minix")
             || haystack.contains("x.tips")
     }
+
+    fn profile_hint(&self) -> Option<&'static str> {
+        if self.is_minix_vid_pid() || self.device_text().contains("mini.x") {
+            Some("xtips-minix")
+        } else if matches!(
+            (self.vendor_id, self.product_id),
+            (Some(0x1d50), Some(0x615e))
+        ) || self.device_text().contains("pskeeb")
+        {
+            Some("pskeeb5")
+        } else {
+            None
+        }
+    }
+
+    fn minix_endpoint_hint(&self) -> Option<MiniXEndpointHint> {
+        if !self.is_minix_vid_pid() && !self.device_text().contains("mini.x") {
+            return None;
+        }
+
+        let text = self.device_text();
+        if text.contains("mini.x-103") {
+            Some(MiniXEndpointHint::Controller103)
+        } else if text.contains("mini.x-072") {
+            Some(MiniXEndpointHint::Controller072)
+        } else if text.contains("mini.x-c") {
+            Some(MiniXEndpointHint::Controller072Candidate)
+        } else {
+            Some(MiniXEndpointHint::Unknown)
+        }
+    }
+
+    fn is_minix_vid_pid(&self) -> bool {
+        matches!(
+            (self.vendor_id, self.product_id),
+            (Some(0x5262), Some(0x4e4b))
+        )
+    }
+
+    fn device_text(&self) -> String {
+        format!(
+            "{} {} {}",
+            self.registry_name,
+            self.product.as_deref().unwrap_or_default(),
+            self.manufacturer.as_deref().unwrap_or_default()
+        )
+        .to_ascii_lowercase()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MiniXEndpointHint {
+    Controller103,
+    Controller072,
+    Controller072Candidate,
+    Unknown,
+}
+
+impl MiniXEndpointHint {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Controller103 => "stm32f103_controller",
+            Self::Controller072 => "stm32f072_controller",
+            Self::Controller072Candidate => "stm32f072_or_companion_controller",
+            Self::Unknown => "unknown_minix_controller",
+        }
+    }
+
+    fn key_event_hint(self) -> &'static str {
+        match self {
+            Self::Controller103 => "legacy_ks_validated_with_live_capture",
+            Self::Controller072 => "legacy_ks_requires_072c_firmware_validation",
+            Self::Controller072Candidate => {
+                "raw_hid_visible_but_legacy_ks_not_seen_likely_072c_unflashed"
+            }
+            Self::Unknown => "verify_live_capture_before_recording",
+        }
+    }
 }
 
 fn parse_ioreg_usb_devices(output: &str) -> Vec<UsbDevice> {
@@ -494,6 +572,13 @@ fn print_device_probe(usb_devices: &[&UsbDevice], serial_ports: &[PathBuf]) {
                     .map(|value| value.to_string())
                     .unwrap_or_else(|| "unknown".to_string())
             );
+            if let Some(profile) = device.profile_hint() {
+                println!("    profile_hint: {profile}");
+            }
+            if let Some(endpoint) = device.minix_endpoint_hint() {
+                println!("    endpoint_hint: {}", endpoint.label());
+                println!("    key_event_hint: {}", endpoint.key_event_hint());
+            }
         }
     }
 
@@ -613,5 +698,41 @@ mod tests {
             }]
         );
         assert!(devices[0].is_keyboard_candidate());
+    }
+
+    #[test]
+    fn classifies_minix_split_endpoint_products() {
+        let main = UsbDevice {
+            registry_name: "X.Tips mini.X-103 Keyboard".to_string(),
+            product: Some("X.Tips mini.X-103 Keyboard".to_string()),
+            manufacturer: Some("umux.com".to_string()),
+            vendor_id: Some(0x5262),
+            product_id: Some(0x4e4b),
+            serial: Some("vial:f64c2b3c".to_string()),
+            location_id: None,
+        };
+        let companion = UsbDevice {
+            registry_name: "X.Tips mini.X-c Keyboard".to_string(),
+            product: Some("X.Tips mini.X-c Keyboard".to_string()),
+            manufacturer: Some("umux.com".to_string()),
+            vendor_id: Some(0x5262),
+            product_id: Some(0x4e4b),
+            serial: Some("vial:f64c2b3c".to_string()),
+            location_id: None,
+        };
+
+        assert_eq!(main.profile_hint(), Some("xtips-minix"));
+        assert_eq!(
+            main.minix_endpoint_hint(),
+            Some(MiniXEndpointHint::Controller103)
+        );
+        assert_eq!(
+            companion.minix_endpoint_hint(),
+            Some(MiniXEndpointHint::Controller072Candidate)
+        );
+        assert_eq!(
+            companion.minix_endpoint_hint().unwrap().key_event_hint(),
+            "raw_hid_visible_but_legacy_ks_not_seen_likely_072c_unflashed"
+        );
     }
 }

@@ -94,12 +94,17 @@ Profile 匹配应综合多种线索：
 - 右手 rows：3 到 5。
 - `072c` 和 `103c` 本地 `keyboard.json` 使用相同 layout map：左半 rows 0..2、右半 rows 3..5 交错成三行，每行左 5 键 + 右 5 键，总计 30 个物理键。
 - USB 匹配线索来自本地实验：VID/PID `0x5262:0x4e4b`，QMK/Vial Raw HID usage page `0xff60`、usage `0x61`。
+- miniX 不能只靠 VID/PID 或 serial 识别接入控制器。实机观测到 `X.Tips mini.X-103 Keyboard` 和 `X.Tips mini.X-c Keyboard` 使用同一 VID/PID `0x5262:0x4e4b` 和同一 serial `vial:f64c2b3c`。
+- 上游 miniX 目录有 `103c` 与 `072c` 两套控制器代码；当前本地 key-stats helper 只有 `scripts/build_minix_103c.sh`，明确只构建 `xtips/minix/103c:vial`。
+- `X.Tips mini.X-103 Keyboard` 作为 USB 接入端时，已经验证能发出旧 `KS` 事件，并且同一接入端可收到 rows 0..2 与 rows 3..5 的事件。
+- `X.Tips mini.X-c Keyboard` 作为 USB 接入端时，Raw HID interface 可打开，但 2026-06-13 的 60 秒实机采样未收到旧 `KS` 事件。当前最可能解释是左侧/072c 控制器尚未刷入包含 `KS` hook 的固件；第一版接收端应把它标成 072c 候选且未验证，而不是静默当作 103c 已验证来源。
 - 固件声明 `dynamic_keymap.layer_count = 9`，profile 应至少允许 0..8 层命名或保留未命名层。
 
 profile 迁移要求：
 
 - position 应按 layout 顺序稳定编号，而不是简单使用 `row * cols + col` 作为展示顺序。
 - row/col 仍应保留，用于调试、向后导入旧 `KS` 数据和验证 QMK hook。
+- 自动匹配结果应保留 USB product name、controller hint 和 source side；旧 `KS` 没有 source side 字段，所以只能作为 legacy import 事实，不应据此推断所有 miniX 控制器行为一致。
 
 ### `pskeeb5`
 

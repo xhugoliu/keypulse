@@ -49,6 +49,7 @@ Driver 应向协议解析器暴露归一化的字节流或 frame 流。
 
 - macOS HID 回调可能给 32 字节 Raw HID report 加一个前置 report ID 字节，HID driver 应在 transport 层容忍 32 或 33 字节输入。
 - miniX 现有匹配线索是 VID/PID `0x5262:0x4e4b`、usage page `0xff60`、usage `0x61`。
+- miniX 的 `103c` 与 `072c` 是两套控制器代码，USB 接入端可能共享 VID/PID 和 serial，但 product name 可不同。已验证的 `X.Tips mini.X-103 Keyboard` 能发旧 `KS` 事件；`X.Tips mini.X-c Keyboard` 可打开 Raw HID，但本地实机采样未收到旧 `KS` 事件，当前按 072c/左主控未刷入 key-stats 固件处理。Device Manager 应把 product name / controller hint 当成一等诊断字段。
 - Vial 或 WebHID 占用同一 Raw HID interface 时，打开失败应显示为 interface busy。
 - pskeeb5 右半边当前生成 USB CDC ACM 是为了 ZMK Studio RPC；Serial driver 必须区分 KeyPulse stream、Studio RPC stream 和普通 debug/logging serial。
 
@@ -125,6 +126,7 @@ MVP 视图：
 
 - HID 访问可能需要用户关闭 Vial、WebHID 页面或其他已经打开同一接口的工具。
 - 应用不应为了按键数据记录请求 Accessibility 权限。
+- 同一 profile 下可能存在“设备可见、Raw HID 可打开、但当前控制器固件没有按键事件”的状态；这应区别于 interface busy 和 unsupported protocol。
 - Serial 设备选择应展示足够身份信息，以便区分键盘端口和其他 serial 设备。
 
 ## Windows 注意事项
