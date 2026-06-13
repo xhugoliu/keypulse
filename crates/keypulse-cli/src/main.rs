@@ -17,6 +17,7 @@ fn main() {
 
 fn run(args: Vec<String>) -> Result<(), CliError> {
     match args.get(1).map(String::as_str) {
+        Some("devices") => devices_command(&args[2..]),
         Some("replay") => replay_command(&args[2..]),
         Some("-h") | Some("--help") | None => {
             print_help();
@@ -24,6 +25,22 @@ fn run(args: Vec<String>) -> Result<(), CliError> {
         }
         Some(command) => Err(CliError::Usage(format!("unknown command `{command}`"))),
     }
+}
+
+fn devices_command(args: &[String]) -> Result<(), CliError> {
+    if !args.is_empty() {
+        return Err(CliError::Usage("usage: keypulse-cli devices".to_string()));
+    }
+
+    let usb_devices = probe_usb_devices()?;
+    let candidates = usb_devices
+        .iter()
+        .filter(|device| device.is_keyboard_candidate())
+        .collect::<Vec<_>>();
+    let serial_ports = list_serial_ports()?;
+
+    print_device_probe(&candidates, &serial_ports);
+    Ok(())
 }
 
 fn replay_command(args: &[String]) -> Result<(), CliError> {
@@ -57,10 +74,49 @@ fn print_help() {
     println!("keypulse-cli");
     println!();
     println!("Usage:");
+    println!("  keypulse-cli devices");
     println!("  keypulse-cli replay [minix-insight.sqlite3|events.csv]");
+    println!();
+    println!("Commands:");
+    println!("  devices  Probe host-visible USB and serial keyboard candidates");
+    println!("  replay   Replay minix-insight SQLite or raw event CSV data");
     println!();
     println!("When no path is provided, replay uses:");
     println!("  ~/Library/Application Support/Minix Insight/minix-insight.sqlite3");
+}
+
+fn probe_usb_devices() -> Result<Vec<UsbDevice>, CliError> {
+    let output = Command::new("ioreg")
+        .args(["-p", "IOUSB", "-l", "-w", "0"])
+        .output()
+        .map_err(CliError::Io)?;
+
+    if !output.status.success() {
+        return Err(CliError::ExternalCommand {
+            command: "ioreg -p IOUSB -l -w 0".to_string(),
+            status: output.status.code(),
+            stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        });
+    }
+
+    let stdout = String::from_utf8(output.stdout)?;
+    Ok(parse_ioreg_usb_devices(&stdout))
+}
+
+fn list_serial_ports() -> Result<Vec<PathBuf>, CliError> {
+    let mut ports = Vec::new();
+    for entry in fs::read_dir("/dev")? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if (name.starts_with("cu.") || name.starts_with("tty."))
+            && (name.contains("usb") || name.contains("modem"))
+        {
+            ports.push(entry.path());
+        }
+    }
+    ports.sort();
+    Ok(ports)
 }
 
 fn default_minix_insight_database() -> PathBuf {
@@ -178,6 +234,131 @@ fn parse_csv_line(line: &str) -> Vec<String> {
     fields
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct UsbDevice {
+    registry_name: String,
+    product: Option<String>,
+    manufacturer: Option<String>,
+    vendor_id: Option<u16>,
+    product_id: Option<u16>,
+    serial: Option<String>,
+    location_id: Option<u64>,
+}
+
+impl UsbDevice {
+    fn new(registry_name: String) -> Self {
+        Self {
+            registry_name,
+            product: None,
+            manufacturer: None,
+            vendor_id: None,
+            product_id: None,
+            serial: None,
+            location_id: None,
+        }
+    }
+
+    fn is_keyboard_candidate(&self) -> bool {
+        let haystack = format!(
+            "{} {} {}",
+            self.registry_name,
+            self.product.as_deref().unwrap_or_default(),
+            self.manufacturer.as_deref().unwrap_or_default()
+        )
+        .to_ascii_lowercase();
+
+        matches!(
+            (self.vendor_id, self.product_id),
+            (Some(0x1d50), Some(0x615e)) | (Some(0x5262), Some(0x4e4b))
+        ) || haystack.contains("pskeeb")
+            || haystack.contains("zmk")
+            || haystack.contains("minix")
+            || haystack.contains("x.tips")
+    }
+}
+
+fn parse_ioreg_usb_devices(output: &str) -> Vec<UsbDevice> {
+    let mut devices = Vec::new();
+    let mut current: Option<UsbDevice> = None;
+
+    for line in output.lines() {
+        if let Some(name) = parse_ioreg_device_name(line) {
+            if let Some(device) = current.take() {
+                devices.push(device);
+            }
+            current = Some(UsbDevice::new(name));
+            continue;
+        }
+
+        let Some(device) = current.as_mut() else {
+            continue;
+        };
+
+        if device.product.is_none() {
+            device.product = property_string(line, "USB Product Name")
+                .or_else(|| property_string(line, "kUSBProductString"));
+        }
+        if device.manufacturer.is_none() {
+            device.manufacturer = property_string(line, "USB Vendor Name")
+                .or_else(|| property_string(line, "kUSBVendorString"));
+        }
+        if device.serial.is_none() {
+            device.serial = property_string(line, "USB Serial Number");
+        }
+        if device.vendor_id.is_none() {
+            device.vendor_id =
+                property_u64(line, "idVendor").and_then(|value| u16::try_from(value).ok());
+        }
+        if device.product_id.is_none() {
+            device.product_id =
+                property_u64(line, "idProduct").and_then(|value| u16::try_from(value).ok());
+        }
+        if device.location_id.is_none() {
+            device.location_id = property_u64(line, "locationID");
+        }
+    }
+
+    if let Some(device) = current {
+        devices.push(device);
+    }
+
+    devices
+}
+
+fn parse_ioreg_device_name(line: &str) -> Option<String> {
+    let start = line.find("+-o ")? + 4;
+    let rest = &line[start..];
+    let name = rest.split('@').next()?.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+fn property_string(line: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\" = ");
+    let start = line.find(&needle)? + needle.len();
+    let rest = line[start..].trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
+}
+
+fn property_u64(line: &str, key: &str) -> Option<u64> {
+    let needle = format!("\"{key}\" = ");
+    let start = line.find(&needle)? + needle.len();
+    let rest = line[start..].trim_start();
+    let value = rest
+        .split(|ch: char| !ch.is_ascii_hexdigit() && ch != 'x' && ch != 'X')
+        .find(|part| !part.is_empty())?;
+
+    if let Some(hex) = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
+        u64::from_str_radix(hex, 16).ok()
+    } else {
+        value.parse().ok()
+    }
+}
+
 #[derive(Debug, Clone)]
 struct LegacyCsvRecord {
     qmk_time_ms: u32,
@@ -284,6 +465,54 @@ fn top_positions(heatmap: &[(u16, u64)], limit: usize) -> Vec<(u16, u64)> {
     items
 }
 
+fn print_device_probe(usb_devices: &[&UsbDevice], serial_ports: &[PathBuf]) {
+    println!("KeyPulse device probe");
+    println!("usb_candidates:");
+    if usb_devices.is_empty() {
+        println!("  none");
+    } else {
+        for device in usb_devices {
+            println!("  - registry_name: {}", device.registry_name);
+            println!(
+                "    product: {}",
+                device.product.as_deref().unwrap_or("unknown")
+            );
+            println!(
+                "    manufacturer: {}",
+                device.manufacturer.as_deref().unwrap_or("unknown")
+            );
+            println!("    vendor_id: {}", hex_or_unknown(device.vendor_id));
+            println!("    product_id: {}", hex_or_unknown(device.product_id));
+            println!(
+                "    serial: {}",
+                device.serial.as_deref().unwrap_or("unknown")
+            );
+            println!(
+                "    location_id: {}",
+                device
+                    .location_id
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| "unknown".to_string())
+            );
+        }
+    }
+
+    println!("serial_ports:");
+    if serial_ports.is_empty() {
+        println!("  none");
+    } else {
+        for port in serial_ports {
+            println!("  - {}", port.display());
+        }
+    }
+}
+
+fn hex_or_unknown(value: Option<u16>) -> String {
+    value
+        .map(|value| format!("0x{value:04x}"))
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
 #[derive(Debug)]
 enum CliError {
     Usage(String),
@@ -353,5 +582,36 @@ mod tests {
         let top = top_positions(&[(3, 2), (1, 5), (2, 5), (9, 1)], 3);
 
         assert_eq!(top, vec![(1, 5), (2, 5), (3, 2)]);
+    }
+
+    #[test]
+    fn parses_ioreg_usb_device_properties() {
+        let output = r#"
+        | +-o pskeeb5@01100000  <class IOUSBHostDevice>
+        |   {
+        |     "USB Product Name" = "pskeeb5"
+        |     "USB Vendor Name" = "ZMK Project"
+        |     "idVendor" = 7504
+        |     "idProduct" = 24926
+        |     "USB Serial Number" = "9C4EAD4CBB1F7BC4"
+        |     "locationID" = 17825792
+        |   }
+        "#;
+
+        let devices = parse_ioreg_usb_devices(output);
+
+        assert_eq!(
+            devices,
+            vec![UsbDevice {
+                registry_name: "pskeeb5".to_string(),
+                product: Some("pskeeb5".to_string()),
+                manufacturer: Some("ZMK Project".to_string()),
+                vendor_id: Some(0x1d50),
+                product_id: Some(0x615e),
+                serial: Some("9C4EAD4CBB1F7BC4".to_string()),
+                location_id: Some(17_825_792),
+            }]
+        );
+        assert!(devices[0].is_keyboard_candidate());
     }
 }
