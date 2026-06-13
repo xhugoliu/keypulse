@@ -65,6 +65,15 @@ cargo run -p keypulse-cli -- replay "$HOME/Library/Application Support/Minix Ins
 
 `replay` 也可以读取 `minix-insight` 导出的原始事件 CSV。当前 CLI 默认使用 `xtips-minix` profile，输出 press、active positions、左右手负载、按住时长和 top positions。
 
+miniX 实机冒烟采样：
+
+```bash
+swift scripts/minix_live_capture.swift --events 10 --output /tmp/keypulse/minix-live.csv
+cargo run -p keypulse-cli -- replay /tmp/keypulse/minix-live.csv
+```
+
+采样时请关闭 Vial、WebHID 页面或正在运行的 `minix-insight`，它们会占用同一个 Raw HID interface。
+
 ## 核心想法
 
 KeyPulse 把三件事拆开：
