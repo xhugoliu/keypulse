@@ -2,7 +2,7 @@
 
 KeyPulse 是一个面向多种键盘固件的物理按键数据项目。支持接入的键盘固件会把物理按键活动上抛给桌面接收端，用户可以在不读取系统文本输入的前提下，观察打字负载、按键热力图、层使用情况、按住时长和人体工学趋势。
 
-项目目前处于“文档先行”的设计阶段。这个仓库会先把协议、固件边界和桌面端架构写清楚，再开始写代码，避免第一版实现很小的时候就把抽象做歪。
+项目目前处于“文档先行 + 离线核心落地”的早期阶段。仓库已经有最小 Rust core 和 CLI，用来先验证协议解析、旧 miniX 数据导入、profile 映射和基础聚合，再接入实时 HID、serial 与桌面应用。
 
 ## 范围
 
@@ -47,6 +47,23 @@ KeyPulse 是一个面向多种键盘固件的物理按键数据项目。支持�
 ## 相关项目
 
 KeyPulse 的设计直接建立在 miniX、pskeeb5 以及它们现有构建链路之上。相关 GitHub 仓库、本地工作区、工具链目录和脚本入口见 [参考资料](docs/references.md)。
+
+## 本地开发
+
+运行测试和静态检查：
+
+```bash
+cargo test
+cargo clippy --all-targets --all-features -- -D warnings
+```
+
+回放 `minix-insight` 历史事件库：
+
+```bash
+cargo run -p keypulse-cli -- replay "$HOME/Library/Application Support/Minix Insight/minix-insight.sqlite3"
+```
+
+`replay` 也可以读取 `minix-insight` 导出的原始事件 CSV。当前 CLI 默认使用 `xtips-minix` profile，输出 press、active positions、左右手负载、按住时长和 top positions。
 
 ## 核心想法
 
