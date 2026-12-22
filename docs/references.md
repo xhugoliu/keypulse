@@ -67,59 +67,54 @@ GitHub: https://github.com/xhugoliu/zmk-config-pskeeb5
 - 本地 build matrix 和 `scripts/local-zmk-build.sh` 都对右半边使用 `-S studio-rpc-usb-uart`；生成配置显示右半边启用 USB CDC ACM、serial、ZMK Studio RPC、USB HID、mouse/pointing，左半边是 split peripheral 且未启用 serial。
 - 右半边已有 PS/2 trackpoint 通过 UART driver 接入，ZMK Studio 也占用 USB UART/RPC 语义。KeyPulse 不能默认把现有 `studio-rpc-usb-uart` 当作空闲 byte stream。
 
-## 相关项目与本地环境
+## 相关项目与工作区约定
 
-为了避免新会话只记得 GitHub 仓库、却忘记本地构建链路，这里把相关对象按角色拆开。
+为了避免新会话混淆源码仓库、构建工作树与工具链目录，这里按角色拆开说明。本地开发默认将关联仓库按同级目录组织在同一父工作区（下称 `<workspace>`）中：
 
 ### 源码仓库
 
 - `keypulse`
   GitHub: https://github.com/xhugoliu/keypulse
-  角色：当前主仓库，承载协议、桌面应用、固件适配器和 profile 设计。
+  角色：当前主仓库，承载协议、离线核心、CLI、桌面应用、固件适配器与 profile 设计。
 
 - `QMK-Keyboard`
   GitHub: https://github.com/xhugoliu/QMK-Keyboard
-  本地路径：`/Users/xhugoliu/Projects/QMK-Keyboard`
+  约定目录：`<workspace>/QMK-Keyboard`
   角色：X.Tips QMK/Vial 固件源码仓库。miniX 以及后续其他 X.Tips QMK 键盘的源文件以这里为准。
 
 - `minix-insight`
   GitHub: https://github.com/xhugoliu/minix-insight
-  本地路径：`/Users/xhugoliu/Projects/minix-insight`
+  约定目录：`<workspace>/minix-insight`
   角色：miniX 的早期实验接收端，用来验证物理按键数据从固件到本地 SQLite 和 UI 的整条链路。
 
 - `zmk-config-pskeeb5`
   GitHub: https://github.com/xhugoliu/zmk-config-pskeeb5
-  本地路径：`/Users/xhugoliu/Projects/zmk-config-pskeeb5`
+  约定目录：`<workspace>/zmk-config-pskeeb5`
   角色：pskeeb5 的 ZMK 配置仓库，也是第一批 ZMK 接入目标。
 
-### 本地构建工作区
+### 构建工作区与本地工具链
 
 - `vial-qmk`
   GitHub: https://github.com/vial-kb/vial-qmk
-  本地路径：`/Users/xhugoliu/Projects/vial-qmk`
-  角色：QMK/Vial 构建工作树，不是 miniX 源码真身。`QMK-Keyboard/minix` 会被临时复制到 `vial-qmk/keyboards/xtips/minix` 再执行编译。
-  备注：当前本地工作树存在未提交的 `keyboards/xtips/`，并且分支相对 `origin/vial` 落后 1 个提交。
-
-### 本地工具与工具链
+  约定目录：`<workspace>/vial-qmk`
+  角色：QMK/Vial 构建工作树，**不是** miniX 源码真身。编译时由构建脚本把 `QMK-Keyboard/minix` 同步到 `vial-qmk/keyboards/xtips/minix` 再执行编译。
 
 - `QMK CLI venv`
-  本地路径：`/Users/xhugoliu/Projects/.qmk-venv`
-  角色：本地 `qmk` 命令所在的 Python 虚拟环境。`QMK-Keyboard/scripts/build_minix_103c.sh` 默认从这里调用 `qmk`。
+  约定目录：`<workspace>/.qmk-venv`
+  角色：本地 `qmk` 命令所在的 Python 虚拟环境。`QMK-Keyboard/scripts/build_minix_103c.sh` 默认从同级 `.qmk-venv` 调用 `qmk`。
 
 - `ARM GNU Toolchain`
-  本地路径：`/Users/xhugoliu/Projects/toolchains`
+  约定目录：`<workspace>/toolchains`
   角色：QMK 构建 miniX 时使用的 ARM 工具链目录。默认路径由 `QMK-Keyboard/scripts/build_minix_103c.sh` 指向其中的 `arm-none-eabi/bin`。
 
-### ZMK 本地状态与工作目录
-
 - `zmk-config-pskeeb5/.zmk`
-  本地路径：`/Users/xhugoliu/Projects/zmk-config-pskeeb5/.zmk`
-  角色：pskeeb5 本地 ZMK 状态目录，不是源码仓库本体。里面承载：
+  约定目录：`<workspace>/zmk-config-pskeeb5/.zmk`
+  角色：pskeeb5 本地 ZMK 状态目录（非源码本体），包含：
   - `workspace/`：west 初始化后的 ZMK/Zephyr 工作区。
   - `venv/`：本地 Python 虚拟环境。
-  - `toolchains/`：Zephyr SDK 和 arm-zephyr-eabi 工具链。
+  - `toolchains/`：Zephyr SDK 和 `arm-zephyr-eabi` 工具链。
   - `downloads/`：bootstrap 下载的 SDK 压缩包。
-  - `bin/`：本地辅助脚本，例如 `wget` shim。
+  - `bin/`：本地辅助脚本（如 `wget` shim）。
 
 ### 关键脚本入口
 

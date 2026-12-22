@@ -39,14 +39,13 @@ KeyPulse 是一个面向多种键盘固件的物理按键数据项目。支持�
 
 ## 文档索引
 
-- [产品简报](docs/product-brief.md) - 问题、目标、非目标和 MVP 定义。
-- [架构](docs/architecture.md) - 系统层次、数据流和组件边界。
-- [Protocol v0 草案](docs/protocol-v0.md) - 逻辑事件模型和 transport profile。
-- [固件适配器](docs/firmware-adapters.md) - QMK 和 ZMK 的接入策略。
+- [架构](docs/architecture.md) - 系统层次、当前代码与目标边界、数据流。
+- [Protocol v0 草案](docs/protocol-v0.md) - 逻辑事件模型、`frame32` 报文与 transport profile。
+- [固件适配器](docs/firmware-adapters.md) - QMK 和 ZMK 的接入策略与硬件约束。
 - [桌面应用](docs/desktop-app.md) - 面向 macOS 和 Windows 的 Tauri 接收端设计。
-- [设备 Profiles](docs/device-profiles.md) - profile 职责和首批键盘 profile 计划。
-- [路线图](docs/roadmap.md) - 分阶段实现计划。
-- [参考资料](docs/references.md) - 上游文档和本地实验记录。
+- [设备 Profiles](docs/device-profiles.md) - profile 职责与首批键盘（miniX / pskeeb5）映射计划。
+- [路线图与 MVP](docs/roadmap.md) - 问题背景、MVP 标准、当前进展与分阶段计划。
+- [参考资料](docs/references.md) - 上游仓库、外部构建链路与实验记录。
 
 ## 相关项目
 
@@ -59,6 +58,12 @@ KeyPulse 的设计直接建立在 miniX、pskeeb5 以及它们现有构建链路
 ```bash
 cargo test
 cargo clippy --all-targets --all-features -- -D warnings
+```
+
+探测已连接的 USB 与 serial 候选设备（macOS）：
+
+```bash
+cargo run -p keypulse-cli -- devices
 ```
 
 回放 `minix-insight` 历史事件库：
@@ -100,7 +105,7 @@ KeyPulse 把三件事拆开：
 
 <p align="center"><a href="#zh">简体中文</a></p>
 
-KeyPulse is a physical key-telemetry project spanning multiple keyboard firmwares. Supported firmwares emit physical key activity to a desktop receiver so you can inspect typing load, key heatmaps, layer usage, hold durations, and ergonomic trends without ever reading system text input.
+KeyPulse is a physical key-data project spanning multiple keyboard firmwares. Supported firmwares emit physical key activity to a desktop receiver so you can inspect typing load, key heatmaps, layer usage, hold durations, and ergonomic trends without ever reading system text input.
 
 The project is currently in an early "docs-first + offline core" stage. The repository already includes a minimal Rust core and CLI to validate protocol parsing, legacy miniX data import, profile mapping, and basic aggregation before integrating live HID, serial, and the desktop app.
 
@@ -135,14 +140,13 @@ Out of scope for Phase 1:
 
 ## Documentation Index
 
-- [Product Brief](docs/product-brief.md) — Problem statement, goals, non-goals, and MVP definition.
-- [Architecture](docs/architecture.md) — System layers, data flow, and component boundaries.
-- [Protocol v0 Draft](docs/protocol-v0.md) — Logical event model and transport profiles.
-- [Firmware Adapters](docs/firmware-adapters.md) — QMK and ZMK integration strategies.
+- [Architecture](docs/architecture.md) — System layers, current vs target boundaries, and data flow.
+- [Protocol v0 Draft](docs/protocol-v0.md) — Logical event model, `frame32` wire format, and transport profiles.
+- [Firmware Adapters](docs/firmware-adapters.md) — QMK and ZMK integration strategies and hardware constraints.
 - [Desktop App](docs/desktop-app.md) — Tauri receiver design for macOS and Windows.
-- [Device Profiles](docs/device-profiles.md) — Profile responsibilities and initial keyboard profile plan.
-- [Roadmap](docs/roadmap.md) — Phased implementation plan.
-- [References](docs/references.md) — Upstream docs and local experiment notes.
+- [Device Profiles](docs/device-profiles.md) — Profile responsibilities and initial keyboard plans (miniX / pskeeb5).
+- [Roadmap & MVP](docs/roadmap.md) — Problem statement, MVP criteria, current progress, and phased milestones.
+- [References](docs/references.md) — Upstream repositories, external build pipelines, and experiment notes.
 
 ## Related Projects
 
@@ -155,6 +159,12 @@ Run tests and lints:
 ```bash
 cargo test
 cargo clippy --all-targets --all-features -- -D warnings
+```
+
+Probe host-visible USB and serial keyboard candidates (macOS):
+
+```bash
+cargo run -p keypulse-cli -- devices
 ```
 
 Replay a historical `minix-insight` SQLite database:

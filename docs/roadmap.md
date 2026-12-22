@@ -1,111 +1,58 @@
-# 路线图
+# 路线图与 MVP
 
-这份路线图优先保证协议清晰和一个可靠实现，再逐步扩展到更多固件与 transport。
+## 问题与产品定位
 
-## Phase 0 - 文档和决策
+键盘固件能比主机输入 API 更准确地观察物理按键活动：哪个开关位置发生了变化、何时变化、当时处在哪一层、按住了多久，而不受操作系统输入法、快捷键重映射或文本抽象的干扰。早期实验项目 `minix-insight` 验证了这条路径在一把 QMK 键盘上的价值；KeyPulse 的目标是把这一能力推广到 QMK / ZMK 多种固件体系和 macOS / Windows 桌面接收端。
 
-- 定义项目范围。
-- 定义 protocol v0 草案。
-- 定义 QMK 和 ZMK 适配器边界。
-- 定义 Tauri 桌面端架构。
-- 定义 profile 职责。
-- 对齐本地真实约束：miniX/QMK `KS` 实验报文、`minix-insight` HID/SQLite/聚合实现、pskeeb5/ZMK split central 与 USB CDC ACM/ZMK Studio 状态。
+核心原则：
 
-退出标准：
+- **物理优先**：先保存位置与矩阵事实，再计算派生指标。
+- **本地优先**：默认不采集文本输入、不上传数据、不依赖系统级键盘 hook 或 macOS Accessibility 权限。
+- **三层解耦**：事件模型、Transport 与设备 Profile 分离，新增键盘不需要重写应用。
+- **状态诚实**：接口占用、协议不支持、profile 缺失、控制器未刷入事件固件等状态都应明确暴露。
 
-- 仓库在开始写代码之前，已经说明清楚要构建什么。
-- 下一阶段的模拟数据能够覆盖旧 miniX 事件、KeyPulse v0 frame、profile 映射和按住时长聚合。
+## MVP 达成标准
 
-## Phase 1 - 桌面骨架和协议核心
+- 启用 KeyPulse v0 的 miniX QMK 固件能通过 Raw HID 发出 `KP` `frame32` 事件。
+- Tauri 桌面应用可在 macOS 与 Windows 上接收事件，并附加主机时间戳写入本地 SQLite。
+- `xtips-minix` profile 能渲染物理热力图、今日统计、7 日趋势、左右手负载与按住时长。
+- 协议与 profile 模型不写死在 miniX 上，且 pskeeb5 的 ZMK 适配路径验证可行。
 
-- 创建 Tauri 桌面项目。
-- 增加 Rust 侧 `frame32` 协议解析。
-- 增加本地 SQLite schema。
-- 增加模拟事件导入或 replay，至少覆盖：
-  - KeyPulse `KP` frame32。
-  - 旧 miniX `KS` CSV/fixture 导入。
-  - macOS HID 前置 report ID 偏移。
-  - miniX row/col 到 position 映射。
-- 从模拟数据渲染仪表盘。
-- 先复刻 `minix-insight` 已验证的指标：今日 press、7 日趋势、按住时长、active keys、左右手负载和热力图。
+## 当前已落地基线
 
-退出标准：
+以下能力已在仓库中实现并通过单元测试（详见 [架构](architecture.md)）：
 
-- 不接硬件时，应用也能展示 KeyPulse 数据。
-- parser、storage 和 aggregation 有回归测试，能处理 `u32` device time 回绕和设备重启导致的异常长按。
+- **协议与设计文档**：`frame32` v0.1 草案、QMK/ZMK 适配器边界、miniX（`103c`/`072c`）与 pskeeb5 硬件约束梳理。
+- **`keypulse-core`**：`KP` v0.1 `frame32` 解析（支持 32/33 字节与保留字节校验）、旧 `KS` 离线导入解析、`xtips-minix` 视觉顺序位置与手区映射、`SummaryAggregator`（含 `u32` 计时回绕与 >12h 异常长按过滤）。
+- **`keypulse-cli` 与采样脚本**：macOS `devices` USB/serial 探测（含 miniX 双控制器提示）、`replay` 离线回放 `minix-insight` SQLite/CSV、`scripts/minix_live_capture.swift` 实机冒烟采样。
 
-## Phase 2 - miniX QMK Raw HID
+## 分阶段计划
 
-- 构建可复用 QMK adapter helper。
-- 把 miniX 从实验 `KS` 报文迁移到 KeyPulse Protocol v0。
-- 增加 `xtips-minix` profile。
-- 实现 macOS 和 Windows HID discovery。
-- 记录 live miniX events。
-- 明确 adapter build 开关，不依赖 `VIA_ENABLE` 间接启用 `RAW_ENABLE`。
-- 验证 Vial/WebHID 占用 Raw HID 时的 UI 状态。
+### Phase 1 - 桌面骨架与本地存储
 
-退出标准：
+- 建立 Tauri 桌面应用（`apps/desktop-tauri`）与本地 SQLite 存储层（`keypulse-storage`）。
+- 接入 `keypulse-core` 离线回放与模拟事件导入，在不接硬件时完整渲染今日摘要、7 日趋势、按住时长、active positions、左右手负载与热力图。
+- 建立解析、存储与聚合的回归测试。
 
-- miniX 在 macOS 和 Windows 上端到端工作。
-- 同一 miniX profile 能解释 072c 和 103c 的共享 layout。
+### Phase 2 - miniX QMK Raw HID 端到端
 
-## Phase 3 - QMK 泛化
+- 在 QMK 侧落地可复用 KeyPulse adapter helper，显式声明 build 开关（不依赖 `VIA_ENABLE` 间接开启 `RAW_ENABLE`）。
+- 将 miniX 从旧 `KS` 迁移到 `KP` v0.1（包含 `device_hello` 与 controller role/source side 声明）。
+- 实现 macOS 与 Windows Raw HID discovery（`keypulse-hid`），正确展示 `interface busy`（Vial/WebHID 占用）与未刷入事件固件状态。
+- 落地外部 `xtips-minix` profile 文件，统一解释 `103c` 与 `072c` 共享布局。
 
-- 清理 QMK adapter API。
-- 文档化如何把 adapter 加入另一把 QMK/Vial 键盘。
-- 增加一个额外 X.Tips QMK/Vial profile。
-- 验证 flash size 和 Raw HID 行为。
+### Phase 3 - QMK 泛化
 
-退出标准：
+- 稳定 QMK adapter API 并补充接入指南。
+- 新增第二把 X.Tips QMK/Vial 键盘 profile，验证无需改动应用代码即可接入，并检查 flash 空间开销。
 
-- 第二把 QMK 键盘不需要应用定制代码即可工作。
+### Phase 4 - pskeeb5 ZMK 接入与固化
 
-## Phase 4 - pskeeb5 ZMK 原型
+- 为 pskeeb5 构建 ZMK adapter/module 原型，优先从右半边 split central 发射物理 position 与 layer 状态事件（不在固件侧解释 hold-tap、combos 或 pointing 行为）。
+- 在独立 USB CDC ACM、复用 ZMK Studio RPC 与 custom HID 之间实测选定不干扰 ZMK Studio、BLE split、encoder 与 PS/2 trackpoint 的 transport。
+- 落地 `pskeeb5` profile 并在 macOS / Windows 上验证稳定性与分体 `source_side` 语义。
 
-- 创建 ZMK adapter/module 原型。
-- 选择 pskeeb5 第一版 transport：独立 USB CDC ACM、复用 ZMK Studio RPC 或 custom HID 三选一，不能默认占用现有 Studio RPC stream。
-- 发出 KeyPulse `frame32` 消息。
-- 增加 `pskeeb5` profile。
-- 记录 live pskeeb5 events。
-- 优先验证右半边 central side 发事件，因为当前本地配置中右半边是 split central 且已有 USB CDC ACM/ZMK Studio。
-- 验证 position、source side、layer state 和 profile 映射，不在固件端解释 hold-tap、combos 或 pointing 行为。
+### Phase 5 - 产品打磨与后续扩展
 
-退出标准：
-
-- pskeeb5 至少在一个桌面系统上端到端工作。
-- 不破坏现有 ZMK Studio、split BLE、encoder 和 trackpoint 行为。
-
-## Phase 5 - ZMK 固化
-
-- 验证 macOS 和 Windows serial 行为。
-- 判断 custom HID 是否优于 serial。
-- 稳定 ZMK 构建集成方式。
-- 文档化分体键盘 source-side 行为。
-
-退出标准：
-
-- ZMK 支持足够可重复，能进入真实日常使用。
-
-## Phase 6 - 产品打磨
-
-- 增加诊断 UI。
-- 增加 profile 管理。
-- 增加导出流程。
-- 增加 installer packaging。
-- 在应用内增加隐私说明。
-- 为 parser、storage 和 aggregation 增加回归测试。
-
-退出标准：
-
-- KeyPulse 可以作为日常本地桌面工具使用。
-
-## 后续想法
-
-- BLE transport。
-- Linux 支持。
-- Profile editor。
-- Firmware build helper。
-- 分层热力图。
-- Hold-tap timing analysis。
-- 多键盘对比。
-- 可匿名分享的 layout research 导出格式。
+- 诊断面板、profile 管理、原始事件与统计导出、应用内隐私说明与 macOS/Windows 安装包。
+- 远期探索（MVP 后按需评估）：BLE transport、Linux 支持、profile 编辑器、分层热力图、hold-tap 时序分析与多键盘对比。

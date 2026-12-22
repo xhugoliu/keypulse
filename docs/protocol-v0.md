@@ -62,7 +62,7 @@ KeyPulse v0 不是 `minix-insight` 旧协议的重命名。当前 miniX/QMK 实�
 | `col` | `u8` | 可选 | 未知时为 `0xff`。 |
 | `pressed` | `bool` | 是 | `true` 表示按下，`false` 表示松开。 |
 | `active_layer` | `u8` | 可选 | 最高活动层；未知时为 `0xff`。 |
-| `layer_state` | `u32` | 可选 | 固件能低成本提供时使用 bitmap。 |
+| `layer_state` | `u32` | 可选 | 固件能低成本提供时使用 bitmap；未知时为 `0xffff_ffff`。 |
 | `keycode` | `u16` | 可选 | 固件原始 keycode；未知时为 `0xffff`。 |
 | `source_side` | `u8` | 可选 | unknown、single、left、right、central。 |
 | `flags` | `u16` | 是 | 可选状态 bitfield。 |
@@ -112,7 +112,7 @@ byte 27     event_flags
 byte 28..31 reserved
 ```
 
-v0 中 reserved 字节必须为 0，接收端应忽略它们。
+v0 中 reserved 字节必须为 0；当前 Rust 解析器 `crates/keypulse-core/src/protocol.rs` 会对 `device_hello`（byte `26..32`）和 `key_event`（byte `28..32`）的非零 reserved 字节返回 `FrameError::NonZeroReserved`，并容忍 33 字节且首字节为 `0x00` 的 macOS HID report ID 偏移。
 
 ## Frame32 Device Hello Payload
 

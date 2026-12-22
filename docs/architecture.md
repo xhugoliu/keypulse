@@ -103,9 +103,21 @@ Transport profile 定义主机通信方式。
 - 聚合器基于已存储的归一化事件计算派生指标。
 - UI 不直接访问 HID 或 serial 设备。
 
-## 目标仓库结构
+## 当前与目标仓库结构
 
-这是规划目标，不要求立即落地成代码。
+当前已实现离线核心与 CLI：
+
+```text
+keypulse/
+  crates/
+    keypulse-core/   # frame32 解析、legacy KS 离线导入、profile 映射、摘要聚合
+    keypulse-cli/    # devices 探测、minix-insight SQLite/CSV 回放
+  scripts/
+    minix_live_capture.swift
+  docs/
+```
+
+后续目标扩展结构（规划目标，按阶段演进）：
 
 ```text
 keypulse/
@@ -117,6 +129,7 @@ keypulse/
     keypulse-hid/
     keypulse-serial/
     keypulse-storage/
+    keypulse-cli/
   firmware/
     qmk/
     zmk/
