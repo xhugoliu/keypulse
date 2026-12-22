@@ -1,4 +1,8 @@
+<a id="zh"></a>
+
 # KeyPulse
+
+**简体中文** · [English](#en)
 
 KeyPulse 是一个面向多种键盘固件的物理按键数据项目。支持接入的键盘固件会把物理按键活动上抛给桌面接收端，用户可以在不读取系统文本输入的前提下，观察打字负载、按键热力图、层使用情况、按住时长和人体工学趋势。
 
@@ -83,3 +87,103 @@ KeyPulse 把三件事拆开：
 3. Profile：如何解释设备的矩阵、位置、手区和布局。
 
 这是最重要的架构决策。这样 QMK 可以使用 Raw HID，ZMK 可以使用更自然的 USB serial 或自定义 HID，桌面应用仍然只消费一条归一化事件流。
+
+## 许可证
+
+[MIT](./LICENSE)
+
+---
+
+<a id="en"></a>
+
+# KeyPulse
+
+[简体中文](#zh) · **English**
+
+KeyPulse is a physical key-telemetry project spanning multiple keyboard firmwares. Supported firmwares emit physical key activity to a desktop receiver so you can inspect typing load, key heatmaps, layer usage, hold durations, and ergonomic trends without ever reading system text input.
+
+The project is currently in an early "docs-first + offline core" stage. The repository already includes a minimal Rust core and CLI to validate protocol parsing, legacy miniX data import, profile mapping, and basic aggregation before integrating live HID, serial, and the desktop app.
+
+## Scope
+
+Phase 1 scope:
+
+- Firmware ecosystems: QMK and ZMK.
+- Desktop platforms: macOS and Windows.
+- App shell: Tauri desktop app with a Rust backend.
+- Initial keyboards: X.Tips miniX and pskeeb5.
+- Core data: physical key events, layer states, device identity, transport health, and local aggregated metrics.
+
+Out of scope for Phase 1:
+
+- Linux packaging.
+- Mobile apps.
+- Cloud sync.
+- System-level keylogging.
+- Inferring or storing typed text.
+- Backward compatibility with the experimental `KS` packet format from `minix-insight`.
+
+## Design Goals
+
+- Raw HID is just one transport, not the protocol itself.
+- The core event model is decoupled from QMK, ZMK, matrix geometry, or USB interface types.
+- Low-overhead binary framing suitable for constrained firmware.
+- Small firmware adapters that drop cleanly into existing keymaps or modules.
+- All key data stays strictly local by default.
+- Device profiles describe layout, hand zones, physical positions, and display labels instead of hardcoding them in application logic.
+- Prefer explicit capabilities over receiver-side guesswork.
+
+## Documentation Index
+
+- [Product Brief](docs/product-brief.md) — Problem statement, goals, non-goals, and MVP definition.
+- [Architecture](docs/architecture.md) — System layers, data flow, and component boundaries.
+- [Protocol v0 Draft](docs/protocol-v0.md) — Logical event model and transport profiles.
+- [Firmware Adapters](docs/firmware-adapters.md) — QMK and ZMK integration strategies.
+- [Desktop App](docs/desktop-app.md) — Tauri receiver design for macOS and Windows.
+- [Device Profiles](docs/device-profiles.md) — Profile responsibilities and initial keyboard profile plan.
+- [Roadmap](docs/roadmap.md) — Phased implementation plan.
+- [References](docs/references.md) — Upstream docs and local experiment notes.
+
+## Related Projects
+
+KeyPulse builds directly on miniX, pskeeb5, and their existing build pipelines. See [References](docs/references.md) for related GitHub repositories, local workspaces, toolchain paths, and script entry points.
+
+## Local Development
+
+Run tests and lints:
+
+```bash
+cargo test
+cargo clippy --all-targets --all-features -- -D warnings
+```
+
+Replay a historical `minix-insight` SQLite database:
+
+```bash
+cargo run -p keypulse-cli -- replay "$HOME/Library/Application Support/Minix Insight/minix-insight.sqlite3"
+```
+
+`replay` also accepts raw event CSV exports from `minix-insight`. By default, the CLI uses the `xtips-minix` profile and reports presses, active positions, left/right hand load, hold durations, and top positions.
+
+Live smoke capture on miniX hardware:
+
+```bash
+swift scripts/minix_live_capture.swift --events 10 --output /tmp/keypulse/minix-live.csv
+cargo run -p keypulse-cli -- replay /tmp/keypulse/minix-live.csv
+```
+
+Close Vial, WebHID tabs, or a running `minix-insight` instance while sampling, as they compete for the same Raw HID interface.
+
+## Core Idea
+
+KeyPulse separates three concerns:
+
+1. **Event model**: What physical keyboard activity represents.
+2. **Transport**: How firmware delivers events to the host.
+3. **Profile**: How to interpret a device's matrix, physical positions, hand zones, and layout.
+
+This is the foundational architectural decision: QMK can use Raw HID while ZMK uses USB serial or custom HID, yet the desktop app always consumes a single normalized event stream.
+
+## License
+
+[MIT](./LICENSE)
