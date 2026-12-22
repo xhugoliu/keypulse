@@ -2,7 +2,7 @@
 
 # KeyPulse
 
-**简体中文** · [English](#en)
+<p align="center"><a href="#en">English</a></p>
 
 KeyPulse 是一个面向多种键盘固件的物理按键数据项目。支持接入的键盘固件会把物理按键活动上抛给桌面接收端，用户可以在不读取系统文本输入的前提下，观察打字负载、按键热力图、层使用情况、按住时长和人体工学趋势。
 
@@ -98,7 +98,7 @@ KeyPulse 把三件事拆开：
 
 # KeyPulse
 
-[简体中文](#zh) · **English**
+<p align="center"><a href="#zh">简体中文</a></p>
 
 KeyPulse is a physical key-telemetry project spanning multiple keyboard firmwares. Supported firmwares emit physical key activity to a desktop receiver so you can inspect typing load, key heatmaps, layer usage, hold durations, and ergonomic trends without ever reading system text input.
 
